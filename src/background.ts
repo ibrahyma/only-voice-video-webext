@@ -1,4 +1,4 @@
-import {Cookie, ExtensionMessage, ExtensionResponse} from "./types/video";
+import {/*Cookie,*/ ExtensionMessage, ExtensionResponse} from "./types/video";
 import {Runtime} from "webextension-polyfill";
 import {ExtState} from "./types/state";
 
@@ -13,13 +13,11 @@ class VideoManager {
     }
 
     private async initState() {
-        this.state = {
+        await this.setState({
             loadingState: {inProgress: false},
             videos: [],
             currentTab: (await browser.tabs.query({active: true, lastFocusedWindow: true}))[0]
-        };
-
-
+        });
     }
 
     private setupEventListeners() {
@@ -36,11 +34,11 @@ class VideoManager {
 
         browser.tabs.onActivated.addListener(async activeInfo => {
             this.state.currentTab = await browser.tabs.get(activeInfo.tabId);
-        })
+        });
 
         browser.runtime.onMessage.addListener((request, sender, sendResponse) => {
             const message = request as ExtensionMessage;
-            this.handleExtensionMessage(message, sender, sendResponse);
+            (async () => await this.handleExtensionMessage(message, sender, sendResponse))();
             return true;
         });
     }
@@ -67,19 +65,16 @@ class VideoManager {
                     await this.getVideosAPI(/*request.cookies, */sendResponse);
                     break;
 
-                case "getState":
-                    sendResponse({success: true, upToDateState: this.state});
-                    return;
-
                 case "setState":
-                    this.state = {...this.state, ...request.stateParamsToSet};
+                    // this.state = {...this.state, ...request.stateParamsToSet};
+                    await this.setState({...this.state, ...request.stateParamsToSet});
                     break;
 
                 default:
                     throw new Error("Action inconnue");
             }
         } catch (error: any) {
-            console.error("Erreur dans handleExtensionMessage", error);
+            console.error("Erreur de transfert des données");
             this.state.error = error.message;
         } finally {
             sendResponse({success: !this.state.error, upToDateState: this.state});
@@ -90,16 +85,16 @@ class VideoManager {
         // cookies: Cookie[],
         sendResponse: (response?: ExtensionResponse) => void
     ) {
-        this.state.loadingState.inProgress = true;
-        this.state.videos = [];
+        await this.setState({
+            ...this.state,
+            loadingState: {
+                ...this.state.loadingState,
+                inProgress: true
+            },
+            videos: []
+        });
 
         const currentUrl = this.state.currentTab.url as string;
-        const message: ExtensionMessage = {
-            action: "sendMessageTo", destination: "script",
-            message: {type: "state", content: this.state}
-        };
-
-        await browser.runtime.sendMessage(message);
 
         try {
             const response = await fetch(`${this.BACKEND_PROTOCOL}://${this.BACKEND_BASEDOMAIN}/convert?url=${encodeURIComponent(currentUrl)}`, {
@@ -111,14 +106,15 @@ class VideoManager {
             });
 
             if (response.status === 404) {
-                throw new Error("Aucune vidéo trouvée");
+                throw new Error("Aucune vidéo trouvée.");
             }
+
+            const jsonResponse = await response.json();
 
             if (!response.ok) {
                 throw new Error(`Erreur HTTP: ${response.status}`);
             }
 
-            const jsonResponse = await response.json();
             this.state.videos = jsonResponse.videos;
 
             if (jsonResponse.error) {
@@ -126,12 +122,25 @@ class VideoManager {
             }
         }
         catch (error: any) {
-            this.state.error = error.message;
+            if (error.message.includes("NetworkError"))
+                this.state.error = "Le serveur est déconnecté.";
+            else
+                this.state.error = error.message;
         }
         finally {
-            this.state.loadingState.inProgress = false;
-            sendResponse({success: !this.state.error, upToDateState: this.state});
+            await this.setState({
+                ...this.state,
+                loadingState: {
+                    ...this.state.loadingState,
+                    inProgress: false
+                }
+            });
         }
+    }
+
+    private async setState(newState: ExtState) {
+        this.state = { ...newState };
+        await browser.storage.local.set({ state: this.state });
     }
 }
 

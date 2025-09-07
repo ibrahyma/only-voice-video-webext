@@ -2,7 +2,6 @@ import {ExtensionMessage, ExtensionResponse, Video} from "../../types/video";
 import {ExtState} from "../../types/state";
 import {Tabs} from "webextension-polyfill";
 import Tab = Tabs.Tab;
-import {getUrlDomain} from "../../utils/functions";
 
 class HomePopupUI {
     private extState!: ExtState;
@@ -13,18 +12,25 @@ class HomePopupUI {
 
     constructor() {
 
+        // browser.runtime.onMessage.addListener(this.handleMessage);
+
         const construct = async () => {
+            browser.storage.onChanged.addListener(async (changes, area) => {
+                if (area === "local" && changes.state) {
+                    await this.load();
+                }
+            });
+
             await this.load();
         };
 
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', construct);
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", construct);
         }
         else {
             construct();
         }
 
-        browser.runtime.onMessage.addListener(this.handleMessage);
     }
 
     private async load() {
@@ -36,13 +42,19 @@ class HomePopupUI {
         this.mainTag = document.querySelector("main") as HTMLElement;
         this.footerTag = document.querySelector("footer") as HTMLElement;
 
-        if (!!existingVideosSection) {
-            this.videosSection = existingVideosSection;
-        }
-        else {
-            this.videosSection = document.createElement("section");
+        this.videosSection = existingVideosSection || document.createElement("section");
+
+        if (!existingVideosSection) {
             this.videosSection.id = "videos";
         }
+
+        // if (!!existingVideosSection) {
+        //     this.videosSection = existingVideosSection;
+        // }
+        // else {
+        //     this.videosSection = document.createElement("section");
+        //     this.videosSection.id = "videos";
+        // }
 
         this.fetchVideosButton = document.getElementById("btn-fetch-videos") as HTMLButtonElement;
         this.fetchVideosButton.addEventListener("click", () => {
@@ -66,25 +78,29 @@ class HomePopupUI {
         }
     }
 
-    private handleMessage = async (message: any) => {
-        const receivedMessage = message as ExtensionMessage;
-        if (receivedMessage.destination !== "script") return;
-
-        if (receivedMessage.message) {
-            const { type, content } = receivedMessage.message!;
-
-            if (type === "state") {
-                this.extState = content;
-            }
-        }
-
-        await this.load();
-    }
+    // private handleMessage = async (message: any) => {
+    //     const receivedMessage = message as ExtensionMessage;
+    //     if (receivedMessage.destination !== "script") return;
+    //
+    //     console.log("received updates", message)
+    //
+    //     if (receivedMessage.message) {
+    //         const { type, content } = receivedMessage.message!;
+    //
+    //         if (type === "state") {
+    //             this.extState = content;
+    //         }
+    //     }
+    //
+    //     await this.load();
+    // }
 
     private async getState() {
-        const message: ExtensionMessage = { action: "getState", destination: "background" };
-        const response: ExtensionResponse = (await browser.runtime.sendMessage(message)) as ExtensionResponse;
-        this.extState = response.upToDateState;
+        // const message: ExtensionMessage = { action: "getState", destination: "background" };
+        // const response: ExtensionResponse = (await browser.runtime.sendMessage(message)) as ExtensionResponse;
+        // this.extState = response.upToDateState;
+        const storageState = await browser.storage.local.get("state") as Record<string, ExtState>;
+        this.extState = storageState.state;
     }
 
 
@@ -170,8 +186,8 @@ class HomePopupUI {
         const errorMessage = document.createElement("span");
         errorMessage.innerText = this.extState.error!;
         errorMessage.className = "error";
-        errorMessage.addEventListener("click", async (e) => {
-            await this.setState({ error: undefined });
+        errorMessage.addEventListener("click", (e) => {
+            this.setState({ error: undefined });
             (e.target as HTMLElement).remove();
         });
         this.footerTag.append(errorMessage);

@@ -1,8 +1,8 @@
 import {ExtensionMessage, ExtensionResponse, Video} from "../../types/video";
 import {ExtState} from "../../types/state";
-import {Tabs} from "webextension-polyfill";
-import Tab = Tabs.Tab;
+import Tab = chrome.tabs.Tab;
 
+// FIXME: L'état garde le message d'erreur malgré son effacement de l'interface
 class HomePopupUI {
     private extState!: ExtState;
     private videosSection!: HTMLElement;
@@ -12,10 +12,10 @@ class HomePopupUI {
 
     constructor() {
 
-        // browser.runtime.onMessage.addListener(this.handleMessage);
+        // chrome.runtime.onMessage.addListener(this.handleMessage);
 
         const construct = async () => {
-            browser.storage.onChanged.addListener(async (changes, area) => {
+            chrome.storage.onChanged.addListener(async (changes, area) => {
                 if (area === "local" && changes.state) {
                     await this.load();
                 }
@@ -97,33 +97,32 @@ class HomePopupUI {
 
     private async getState() {
         // const message: ExtensionMessage = { action: "getState", destination: "background" };
-        // const response: ExtensionResponse = (await browser.runtime.sendMessage(message)) as ExtensionResponse;
+        // const response: ExtensionResponse = (await chrome.runtime.sendMessage(message)) as ExtensionResponse;
         // this.extState = response.upToDateState;
-        const storageState = await browser.storage.local.get("state") as Record<string, ExtState>;
+        const storageState = await chrome.storage.local.get("state") as Record<string, ExtState>;
         this.extState = storageState.state;
     }
 
 
-    private async setState(stateParamsToSet: Partial<ExtState>) {
+    private async setState(newState: ExtState) {
         const message: ExtensionMessage = {
-            action: "setState", destination: "background",
-            stateParamsToSet: stateParamsToSet
+            action: "setState", destination: "background", newState
         };
 
-        const response: ExtensionResponse = (await browser.runtime.sendMessage(message)) as ExtensionResponse;
+        const response: ExtensionResponse = (await chrome.runtime.sendMessage(message)) as ExtensionResponse;
 
         this.extState = response.upToDateState;
     }
 
     private async fetchVideos() {
         const currentTab = this.extState.currentTab as Tab;
-        // const cookies = await browser.cookies.getAll({ domain: getUrlDomain(this.extState.currentTab.url!)});
+        // const cookies = await chrome.cookies.getAll({ domain: getUrlDomain(this.extState.currentTab.url!)});
 
         const message: ExtensionMessage = {
             action: "getVideos", destination: "background",
             url: currentTab.url/*, cookies*/ };
 
-        const response = (await browser.runtime.sendMessage(message)) as ExtensionResponse;
+        const response = (await chrome.runtime.sendMessage(message)) as ExtensionResponse;
 
         this.extState = response.upToDateState;
         await this.load();
@@ -159,7 +158,7 @@ class HomePopupUI {
             <video src="${video.url}"></video>
             <span title="${video.filename}">${video.filename}</span>
             <a href="${video.url}" target="_blank" title="Ouvrir dans un nouvel onglet" class="btn-link">
-                <svg width="172" height="172" viewBox="0 0 172 172" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <svg width="172" height="172" viewBox="0 0 172 172" xmlns="http://www.w3.org/2000/svg">
                     <rect x="-7.62939e-06" y="20" width="20" height="152" rx="6" fill="white"/>
                     <rect x="-7.62939e-06" y="172" width="20" height="152" rx="6" transform="matrix(0 -1 1 0 -172 172)" fill="white"/>
                     <rect x="132" y="96" width="20" height="76" rx="6" fill="white"/>
@@ -170,7 +169,7 @@ class HomePopupUI {
                 </svg>
             </a>
             <a href="${video.url}" download target="_self" title="Ouvrir dans un nouvel onglet" class="btn-link">
-                <svg width="109" height="166" viewBox="0 0 109 166" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <svg width="109" height="166" viewBox="0 0 109 166" xmlns="http://www.w3.org/2000/svg">
                     <rect x="94.0104" y="56.5815" width="20" height="76" rx="6" transform="rotate(45 94.0104 56.5815)" fill="white"/>
                     <path d="M64.3119 106.079C66.6551 108.422 66.6551 112.221 64.3119 114.564L58.6551 120.221C56.3119 122.564 52.5129 122.564 50.1698 120.221L4.91496 74.9663C2.57181 72.6231 2.57181 68.8241 4.91496 66.481L10.5718 60.8241C12.915 58.481 16.7139 58.481 19.0571 60.8241L64.3119 106.079Z" fill="white"/>
                     <rect x="44.5876" y="0.288574" width="20" height="114" rx="6" fill="white"/>
@@ -186,8 +185,9 @@ class HomePopupUI {
         const errorMessage = document.createElement("span");
         errorMessage.innerText = this.extState.error!;
         errorMessage.className = "error";
-        errorMessage.addEventListener("click", (e) => {
-            this.setState({ error: undefined });
+        errorMessage.addEventListener("click", async (e) => {
+            console.log("onclickclosebutton")
+            await this.setState({ ...this.extState, error: undefined });
             (e.target as HTMLElement).remove();
         });
         this.footerTag.append(errorMessage);

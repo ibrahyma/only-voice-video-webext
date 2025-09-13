@@ -19,7 +19,7 @@ export interface Video {
 export interface ExtensionMessage {
     action: 'getVideos' | 'getState' | 'setState' | 'sendMessageTo';
     destination: 'background' | 'script';
-    stateParamsToSet?: Partial<ExtState>;
+    newState?: ExtState;
     // cookies?: Cookie[];
     url?: string;
     message?: {

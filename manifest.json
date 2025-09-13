@@ -3,12 +3,6 @@
     "name": "Only Voice Video",
     "version": "0.0.2",
 
-    "browser_specific_settings": {
-        "gecko": {
-            "id": "onlyvoicevideo@devdebrouillard.com"
-        }
-    },
-
     "description": "Extension destinée à filtrer le son d'une vidéo pour ne conserver que les paroles.",
 
     "icons": {
@@ -25,7 +19,7 @@
     "host_permissions": [ "<all_urls>" ],
 
     "background": {
-        "scripts": [ "build/background.js" ]
+        "service_worker": "build/background.js"
     },
 
     "content_scripts": [

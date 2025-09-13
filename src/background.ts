@@ -1,5 +1,4 @@
 import {/*Cookie,*/ ExtensionMessage, ExtensionResponse} from "./types/video";
-import {Runtime} from "webextension-polyfill";
 import {ExtState} from "./types/state";
 
 class VideoManager {
@@ -13,43 +12,46 @@ class VideoManager {
     }
 
     private async initState() {
-        await this.setState({
+        const stored = await chrome.storage.local.get("state");
+        const tabs = await chrome.tabs.query({active: true, lastFocusedWindow: true});
+        const currentState = stored.state as ExtState || {
             loadingState: {inProgress: false},
             videos: [],
-            currentTab: (await browser.tabs.query({active: true, lastFocusedWindow: true}))[0]
-        });
+            currentTab: tabs[0]
+
+        };
+        await this.setState(currentState);
     }
 
     private setupEventListeners() {
-        browser.tabs.onRemoved.addListener(tabId => {
+        chrome.tabs.onRemoved.addListener(tabId => {
             console.log(`Onglet ${tabId} fermé, suppression du cache`);
-
         });
 
-        browser.tabs.onUpdated.addListener((_, changeInfo, tab) => {
+        chrome.tabs.onUpdated.addListener(async (_, changeInfo, tab) => {
             if (changeInfo.url) {
-                this.state.currentTab = tab;
+                await this.setState({ ...this.state, currentTab: tab });
             }
         });
 
-        browser.tabs.onActivated.addListener(async activeInfo => {
-            this.state.currentTab = await browser.tabs.get(activeInfo.tabId);
+        chrome.tabs.onActivated.addListener(async activeInfo => {
+            const tab = await chrome.tabs.get(activeInfo.tabId);
+            await this.setState({ ...this.state, currentTab: tab });
         });
 
-        browser.runtime.onMessage.addListener((request, sender, sendResponse) => {
+        chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             const message = request as ExtensionMessage;
             (async () => await this.handleExtensionMessage(message, sender, sendResponse))();
-            return true;
+            return true; // Indique que la réponse est asynchrone
         });
     }
 
     private async handleExtensionMessage(
         request: ExtensionMessage,
-        _: Runtime.MessageSender,
+        _: chrome.runtime.MessageSender,
         sendResponse: (response?: ExtensionResponse) => void
     ) {
         try {
-
             if (request.destination !== 'background') {
                 return;
             }
@@ -66,8 +68,7 @@ class VideoManager {
                     break;
 
                 case "setState":
-                    // this.state = {...this.state, ...request.stateParamsToSet};
-                    await this.setState({...this.state, ...request.stateParamsToSet});
+                    await this.setState(request.newState!);
                     break;
 
                 default:
@@ -140,7 +141,9 @@ class VideoManager {
 
     private async setState(newState: ExtState) {
         this.state = { ...newState };
-        await browser.storage.local.set({ state: this.state });
+        await chrome.storage.local.set({ state: this.state });
+        const stored = await chrome.storage.local.get("state");
+        console.log("stored.state", stored.state)
     }
 }
 

@@ -1,6 +1,5 @@
-import {Tabs} from "webextension-polyfill";
 import {Video} from "./video";
-import Tab = Tabs.Tab;
+import Tab = chrome.tabs.Tab;
 
 export interface ExtState {
     loadingState: LoadingState;
